@@ -25,6 +25,11 @@ class NotificationsScreen extends ConsumerWidget {
     return PageScaffold(
       title: 'Notifications',
       subtitle: 'Import activity and pipeline reminders',
+      leading: IconButton(
+        tooltip: 'Back',
+        onPressed: () => context.pop(),
+        icon: const Icon(Icons.arrow_back),
+      ),
       actions: [
         IconButton(
           tooltip: 'Mark all read',

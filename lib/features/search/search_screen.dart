@@ -246,31 +246,40 @@ class _SpellingBanner extends ConsumerWidget {
     final notifier = ref.read(searchControllerProvider.notifier);
     return AppCard(
       color: context.colors.surfaceSubtle,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.spellcheck_outlined,
-            size: 18,
-            color: context.colors.textSecondary,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                style: context.text.bodySmall,
-                children: [
-                  const TextSpan(text: 'Showing results for '),
-                  TextSpan(
-                    text: '“${model.baseQuery}”',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.spellcheck_outlined,
+                size: 18,
+                color: context.colors.textSecondary,
               ),
-            ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    style: context.text.bodySmall,
+                    children: [
+                      const TextSpan(text: 'Showing results for '),
+                      TextSpan(
+                        text: '“${model.baseQuery}”',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: notifier.searchOriginalSpelling,
-            child: Text('Search “${model.rawQuery}”'),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: notifier.searchOriginalSpelling,
+              child: Text('Search “${model.rawQuery}”'),
+            ),
           ),
         ],
       ),

@@ -77,10 +77,13 @@ class _PageScaffoldState extends State<PageScaffold>
                 children: [
                   _Header(
                     title: widget.title,
-                    subtitle: widget.subtitle,
                     actions: widget.actions,
                     leading: widget.leading,
                   ),
+                  if (widget.subtitle != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(widget.subtitle!, style: context.text.bodyMedium),
+                  ],
                   const SizedBox(height: AppSpacing.xl),
                   Expanded(
                     child: FadeTransition(
@@ -114,13 +117,11 @@ class _PageScaffoldState extends State<PageScaffold>
 class _Header extends StatelessWidget {
   const _Header({
     required this.title,
-    required this.subtitle,
     required this.actions,
     required this.leading,
   });
 
   final String title;
-  final String? subtitle;
   final List<Widget> actions;
   final Widget? leading;
 
@@ -149,18 +150,7 @@ class _Header extends StatelessWidget {
           leadingWidget,
           const SizedBox(width: AppSpacing.md),
         ],
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: context.text.headlineSmall),
-              if (subtitle != null) ...[
-                const SizedBox(height: 2),
-                Text(subtitle!, style: context.text.bodyMedium),
-              ],
-            ],
-          ),
-        ),
+        Expanded(child: Text(title, style: context.text.headlineSmall)),
         const SizedBox(width: AppSpacing.md),
         ...actions,
       ],
