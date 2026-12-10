@@ -5,10 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/theme_x.dart';
 import '../../core/widgets/app_widgets.dart';
-import '../shared/match_explanation.dart';
 import '../shared/page_scaffold.dart';
 import '../shared/shortlist_sheet.dart';
-import 'account_gate_modal.dart';
 import 'search_controller.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -36,18 +34,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Future<void> _run() async {
     FocusScope.of(context).unfocus();
-    final currentCount = ref.read(searchControllerProvider).searchCount;
     await ref.read(searchControllerProvider.notifier).search(_controller.text);
-    if (currentCount >= 2 && mounted) {
-      AccountGateModal.show(
-        context,
-        onContinue: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Account creation flow initialized')),
-          );
-        },
-      );
-    }
   }
 
   @override
@@ -105,11 +92,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.xl),
-          Expanded(child: _Results(model: model, onPickExample: (e) {
-            _controller.text = e;
-            setState(() {});
-            _run();
-          })),
+          Expanded(
+            child: _Results(
+              model: model,
+              onPickExample: (e) {
+                _controller.text = e;
+                setState(() {});
+                _run();
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -147,7 +139,11 @@ class _Results extends ConsumerWidget {
           children: [
             const LoadingDots(),
             const SizedBox(height: AppSpacing.lg),
-            Text(state.step, style: context.text.bodyMedium, textAlign: TextAlign.center),
+            Text(
+              state.step,
+              style: context.text.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       );
@@ -177,17 +173,35 @@ class _Results extends ConsumerWidget {
           ),
         );
       }
-      return EmptyState(
+      return ListView(
         key: const ValueKey('no-results'),
-        icon: Icons.search_off_outlined,
-        title: 'No close matches',
-        message: 'Try AI assist to broaden the query automatically.',
-        action: AppGradientButton(
-          onPressed: () =>
-              ref.read(searchControllerProvider.notifier).agenticSearch(model.query),
-          icon: Icons.auto_awesome,
-          label: 'AI assist',
-        ),
+        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+        children: [
+          if (model.spellingFixes.isNotEmpty) ...[
+            _SpellingBanner(model: model),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          if (model.parsedLocation != null || model.parsedMinYears != null) ...[
+            _FiltersBanner(model: model),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          EmptyState(
+            icon: Icons.search_off_outlined,
+            title: 'No close matches',
+            message: 'Try AI assist to broaden the query automatically.',
+            action: AppGradientButton(
+              onPressed: () => ref
+                  .read(searchControllerProvider.notifier)
+                  .agenticSearch(model.query),
+              icon: Icons.auto_awesome,
+              label: 'AI assist',
+            ),
+          ),
+          if (model.relatedTerms.isNotEmpty || model.addedTerms.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            _RelatedTermsSection(model: model),
+          ],
+        ],
       );
     }
 
@@ -195,14 +209,167 @@ class _Results extends ConsumerWidget {
       key: ValueKey('results-${model.query}-${success.results.length}'),
       padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
       children: [
+        if (model.spellingFixes.isNotEmpty) ...[
+          _SpellingBanner(model: model),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        if (model.parsedLocation != null || model.parsedMinYears != null) ...[
+          _FiltersBanner(model: model),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         _ResultMeta(model: model, success: success),
+        if (model.relatedTerms.isNotEmpty || model.addedTerms.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _RelatedTermsSection(model: model),
+        ],
         const SizedBox(height: AppSpacing.lg),
         for (var i = 0; i < success.results.length; i++) ...[
-          StaggeredEntrance(index: i, child: _ResultCard(result: success.results[i])),
+          StaggeredEntrance(
+            index: i,
+            child: _ResultCard(result: success.results[i]),
+          ),
           const SizedBox(height: AppSpacing.md),
         ],
         const SizedBox(height: AppSpacing.sm),
         _Feedback(),
+      ],
+    );
+  }
+}
+
+class _SpellingBanner extends ConsumerWidget {
+  const _SpellingBanner({required this.model});
+  final SearchModel model;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(searchControllerProvider.notifier);
+    return AppCard(
+      color: context.colors.surfaceSubtle,
+      child: Row(
+        children: [
+          Icon(
+            Icons.spellcheck_outlined,
+            size: 18,
+            color: context.colors.textSecondary,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: context.text.bodySmall,
+                children: [
+                  const TextSpan(text: 'Showing results for '),
+                  TextSpan(
+                    text: '“${model.baseQuery}”',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: notifier.searchOriginalSpelling,
+            child: Text('Search “${model.rawQuery}”'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FiltersBanner extends ConsumerWidget {
+  const _FiltersBanner({required this.model});
+  final SearchModel model;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(searchControllerProvider.notifier);
+    final parts = [
+      if (model.parsedLocation != null) model.parsedLocation!,
+      if (model.parsedMinYears != null) '${model.parsedMinYears}+ yrs experience',
+    ].join(' · ');
+    return AppCard(
+      color: context.colors.surfaceSubtle,
+      child: Row(
+        children: [
+          Icon(
+            Icons.filter_alt_outlined,
+            size: 18,
+            color: context.colors.textSecondary,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              model.filtersApplied
+                  ? 'Filtering by $parts'
+                  : 'No candidates matched $parts — showing all matches instead',
+              style: context.text.bodySmall,
+            ),
+          ),
+          if (model.filtersApplied)
+            TextButton(
+              onPressed: notifier.searchWithoutFilters,
+              child: const Text('Show all'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RelatedTermsSection extends ConsumerWidget {
+  const _RelatedTermsSection({required this.model});
+  final SearchModel model;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(searchControllerProvider.notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (model.addedTerms.isNotEmpty) ...[
+          Text(
+            'Added to your search',
+            style: context.text.labelSmall?.copyWith(
+              color: context.colors.textMuted,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final term in model.addedTerms)
+                InputChip(
+                  label: Text(term),
+                  onDeleted: () => notifier.removeAddedTerm(term),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (model.relatedTerms.isNotEmpty) ...[
+          Text(
+            'Broaden your search',
+            style: context.text.labelSmall?.copyWith(
+              color: context.colors.textMuted,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final term in model.relatedTerms)
+                ActionChip(
+                  avatar: const Icon(Icons.add, size: 16),
+                  label: Text(term),
+                  onPressed: () => notifier.addRelatedTerm(term),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -228,37 +395,49 @@ class _ResultMeta extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.insights_outlined,
-                  size: 16, color: context.colors.textSecondary),
+              Icon(
+                Icons.insights_outlined,
+                size: 16,
+                color: context.colors.textSecondary,
+              ),
               const SizedBox(width: 6),
-              Text('${model.resultCount} matches',
-                  style: context.text.labelMedium),
+              Text(
+                '${model.resultCount} matches',
+                style: context.text.labelMedium,
+              ),
               const Spacer(),
-              Text('${model.executionMs} ms on-device',
-                  style: context.text.labelSmall),
+              Text(
+                '${model.executionMs} ms on-device',
+                style: context.text.labelSmall,
+              ),
             ],
           ),
           if (success.reformulatedQuery != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
               'AI refined your query to: “${success.reformulatedQuery}”',
-              style: context.text.bodySmall
-                  ?.copyWith(color: context.colors.onBrandSubtle),
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onBrandSubtle,
+              ),
             ),
           ],
           if (success.usedOfflineHeuristic) ...[
             const SizedBox(height: AppSpacing.sm),
             Row(
               children: [
-                Icon(Icons.offline_bolt_outlined,
-                    size: 14, color: context.colors.textMuted),
+                Icon(
+                  Icons.offline_bolt_outlined,
+                  size: 14,
+                  color: context.colors.textMuted,
+                ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
                     'Offline heuristic — install the on-device AI model in '
                     'Settings for smarter matching.',
-                    style: context.text.labelSmall
-                        ?.copyWith(color: context.colors.textMuted),
+                    style: context.text.labelSmall?.copyWith(
+                      color: context.colors.textMuted,
+                    ),
                   ),
                 ),
               ],
@@ -282,11 +461,11 @@ class _ResultCard extends ConsumerWidget {
       onTap: resume == null
           ? null
           : () => context.push(
-                '/candidate/${resume.id}'
-                '?q=${Uri.encodeComponent(result.result.segmentText)}'
-                '&type=${Uri.encodeComponent(result.result.segmentType)}'
-                '&score=${result.result.similarityScore}',
-              ),
+              '/candidate/${resume.id}'
+              '?q=${Uri.encodeComponent(result.result.segmentText)}'
+              '&type=${Uri.encodeComponent(result.result.segmentType)}'
+              '&score=${result.result.similarityScore}',
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -304,8 +483,12 @@ class _ResultCard extends ConsumerWidget {
                 IconButton(
                   tooltip: 'Add to shortlist',
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => showAddToShortlistSheet(context, ref, resume),
-                  icon: Icon(Icons.star_outline, color: context.colors.textMuted),
+                  onPressed: () =>
+                      showAddToShortlistSheet(context, ref, resume),
+                  icon: Icon(
+                    Icons.star_outline,
+                    color: context.colors.textMuted,
+                  ),
                 ),
               ],
             ],
@@ -322,15 +505,6 @@ class _ResultCard extends ConsumerWidget {
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: context.text.bodyMedium,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            matchExplanation(
-              segmentType: result.result.segmentType,
-              segmentText: result.result.segmentText,
-              similarityScore: result.result.similarityScore,
-            ),
-            style: context.text.bodySmall?.copyWith(color: context.colors.textMuted),
           ),
         ],
       ),
@@ -349,7 +523,9 @@ class _MatchBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final strong = pct >= 60;
     final color = strong ? context.colors.privacy : context.colors.warning;
-    final bg = strong ? context.colors.privacySubtle : context.colors.warningSubtle;
+    final bg = strong
+        ? context.colors.privacySubtle
+        : context.colors.warningSubtle;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 340),
@@ -395,13 +571,18 @@ class _Examples extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
-            Icon(Icons.shield_outlined, size: 16, color: context.colors.privacy),
+            Icon(
+              Icons.shield_outlined,
+              size: 16,
+              color: context.colors.privacy,
+            ),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 'Every search runs on this device. No resume text is ever uploaded.',
-                style: context.text.bodySmall
-                    ?.copyWith(color: context.colors.privacy),
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.privacy,
+                ),
               ),
             ),
           ],
@@ -417,15 +598,22 @@ class _Examples extends StatelessWidget {
               child: AppCard(
                 onTap: () => onPick(_SearchScreenState._examples[i]),
                 padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.md,
+                ),
                 child: Row(
                   children: [
-                    Icon(Icons.north_east,
-                        size: 16, color: context.colors.textMuted),
+                    Icon(
+                      Icons.north_east,
+                      size: 16,
+                      color: context.colors.textMuted,
+                    ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
-                      child: Text(_SearchScreenState._examples[i],
-                          style: context.text.bodyMedium),
+                      child: Text(
+                        _SearchScreenState._examples[i],
+                        style: context.text.bodyMedium,
+                      ),
                     ),
                   ],
                 ),

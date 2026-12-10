@@ -144,41 +144,66 @@ class _JobCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: 12,
-                runSpacing: 6,
-                children: [
-                  _StageDot(
-                    color: AppPalette.oceanTeal,
-                    label: '${job.shortlisted} shortlisted',
-                  ),
-                  _StageDot(
-                    color: AppPalette.indigo500,
-                    label: '${job.contacted} contacted',
-                  ),
-                  _StageDot(
-                    color: AppPalette.warmGold,
-                    label: '${job.interviewing} interviewing',
-                  ),
-                  _StageDot(
-                    color: AppPalette.vibrantAmber,
-                    label: '${job.offer} offer',
-                  ),
-                  _StageDot(
-                    color: AppPalette.privacyEmerald,
-                    label: '${job.placed} placed',
-                  ),
-                  if (job.rejected > 0)
-                    _StageDot(
-                      color: AppPalette.red500,
-                      label: '${job.rejected} rejected',
-                    ),
-                ],
-              ),
+              _PipelineSummary(job: job),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PipelineSummary extends StatelessWidget {
+  const _PipelineSummary({required this.job});
+
+  final JobRole job;
+
+  @override
+  Widget build(BuildContext context) {
+    final stages = [
+      (job.shortlisted, AppPalette.oceanTeal, 'shortlisted'),
+      (job.contacted, AppPalette.indigo500, 'contacted'),
+      (job.interviewing, AppPalette.warmGold, 'interviewing'),
+      (job.offer, AppPalette.vibrantAmber, 'offer'),
+      (job.placed, AppPalette.privacyEmerald, 'placed'),
+      (job.rejected, AppPalette.red500, 'rejected'),
+    ];
+    final active = stages.where((s) => s.$1 > 0).toList();
+
+    if (active.isEmpty) {
+      return Text(
+        'No candidates in pipeline yet',
+        style: context.text.labelSmall?.copyWith(
+          color: context.colors.textMuted,
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: SizedBox(
+            height: 6,
+            child: Row(
+              children: [
+                for (final s in active)
+                  Expanded(flex: s.$1, child: Container(color: s.$2)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          children: [
+            for (final s in active)
+              _StageDot(color: s.$2, label: '${s.$1} ${s.$3}'),
+          ],
+        ),
+      ],
     );
   }
 }

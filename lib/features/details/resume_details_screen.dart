@@ -190,6 +190,7 @@ class _WhyThisMatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pct = (similarityScore * 100).round();
     return AppCard(
       color: context.colors.brandSubtle,
       borderColor: context.colors.brand.withValues(alpha: 0.3),
@@ -200,13 +201,15 @@ class _WhyThisMatch extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              matchExplanation(
-                segmentType: segmentType,
-                segmentText: segmentText,
-                similarityScore: similarityScore,
-              ),
+              matchExplanation(segmentType: segmentType, segmentText: segmentText),
               style: context.text.bodySmall?.copyWith(color: context.colors.onBrandSubtle),
             ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          AppPill(
+            label: '$pct%',
+            color: context.colors.onBrandSubtle,
+            background: context.colors.brand.withValues(alpha: 0.15),
           ),
         ],
       ),

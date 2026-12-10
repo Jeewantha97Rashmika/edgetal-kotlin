@@ -39,11 +39,18 @@ class _EditCandidateSheetState extends State<_EditCandidateSheet> {
   late final _phone = TextEditingController(text: widget.resume.phoneNumber);
   late final _category = TextEditingController(text: widget.resume.category);
   late final _summary = TextEditingController(text: widget.resume.summary);
-  late final _skills = TextEditingController(text: widget.resume.skills);
-  late final _experience = TextEditingController(text: widget.resume.experience);
+  late final List<String> _skillTags = widget.resume.skills
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  late final _experience = TextEditingController(
+    text: widget.resume.experience,
+  );
   late final _education = TextEditingController(text: widget.resume.education);
-  late final _certifications =
-      TextEditingController(text: widget.resume.certifications);
+  late final _certifications = TextEditingController(
+    text: widget.resume.certifications,
+  );
   bool _saving = false;
 
   @override
@@ -53,7 +60,6 @@ class _EditCandidateSheetState extends State<_EditCandidateSheet> {
     _phone.dispose();
     _category.dispose();
     _summary.dispose();
-    _skills.dispose();
     _experience.dispose();
     _education.dispose();
     _certifications.dispose();
@@ -68,16 +74,53 @@ class _EditCandidateSheetState extends State<_EditCandidateSheet> {
       phoneNumber: _phone.text.trim(),
       category: _category.text.trim(),
       summary: _summary.text.trim(),
-      skills: _skills.text.trim(),
+      skills: _skillTags.join(', '),
       experience: _experience.text.trim(),
       education: _education.text.trim(),
       certifications: _certifications.text.trim(),
     );
     await widget.ref
-        .read(detailsControllerProvider((id: widget.resume.id, highlight: null))
-            .notifier)
+        .read(
+          detailsControllerProvider((
+            id: widget.resume.id,
+            highlight: null,
+          )).notifier,
+        )
         .save(updated);
     if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _promptAddSkill() async {
+    final controller = TextEditingController();
+    final skill = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add skill'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'e.g. Kubernetes'),
+          onSubmitted: (v) => Navigator.pop(dialogContext, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    final trimmed = skill?.trim() ?? '';
+    if (trimmed.isEmpty) return;
+    setState(() {
+      if (!_skillTags.any((s) => s.toLowerCase() == trimmed.toLowerCase())) {
+        _skillTags.add(trimmed);
+      }
+    });
   }
 
   @override
@@ -131,7 +174,11 @@ class _EditCandidateSheetState extends State<_EditCandidateSheet> {
             _field(_phone, 'Phone'),
             _field(_category, 'Category / role'),
             _field(_summary, 'Summary', maxLines: 3),
-            _field(_skills, 'Skills (comma separated)', maxLines: 2),
+            _SkillTagsField(
+              skills: _skillTags,
+              onRemove: (skill) => setState(() => _skillTags.remove(skill)),
+              onAdd: _promptAddSkill,
+            ),
             _field(_experience, 'Experience', maxLines: 4),
             _field(_education, 'Education', maxLines: 3),
             _field(_certifications, 'Certifications', maxLines: 2),
@@ -141,13 +188,59 @@ class _EditCandidateSheetState extends State<_EditCandidateSheet> {
     );
   }
 
-  Widget _field(TextEditingController controller, String label, {int maxLines = 1}) {
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    int maxLines = 1,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: TextField(
         controller: controller,
         maxLines: maxLines,
         decoration: InputDecoration(labelText: label),
+      ),
+    );
+  }
+}
+
+/// Skills as removable tags instead of a raw comma-separated text field —
+/// typing "Java, Kotlin" by hand is easy to get wrong (stray commas, typos
+/// that don't match any real skill).
+class _SkillTagsField extends StatelessWidget {
+  const _SkillTagsField({
+    required this.skills,
+    required this.onRemove,
+    required this.onAdd,
+  });
+
+  final List<String> skills;
+  final ValueChanged<String> onRemove;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Skills', style: context.text.labelMedium),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final skill in skills)
+                InputChip(label: Text(skill), onDeleted: () => onRemove(skill)),
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 16),
+                label: const Text('Add'),
+                onPressed: onAdd,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -1,20 +1,15 @@
-/// A plain-language explanation of why a candidate surfaced for a search,
-/// shown alongside the match percentage so a recruiter sees the reasoning,
-/// not just a number — used on the Search screen's result cards and on the
-/// Candidate Profile when it's opened from a search result.
+/// A short, plain-language reason a candidate surfaced for a search — shown
+/// on the Candidate Profile's "Why this match" card. The match percentage is
+/// shown separately as a badge there, so this stays one confident sentence
+/// instead of repeating the number and the matched snippet, and hedging with
+/// words like "loose".
 String matchExplanation({
   required String segmentType,
   required String segmentText,
-  required double similarityScore,
 }) {
-  final pct = (similarityScore * 100).round();
-  final section = segmentType.trim().isEmpty ? 'profile' : segmentType.trim().toLowerCase();
-  final confidence = pct >= 75
-      ? 'a strong match'
-      : pct >= 50
-          ? 'a moderate match'
-          : 'a loose match';
+  final section =
+      segmentType.trim().isEmpty ? 'profile' : segmentType.trim().toLowerCase();
   final snippet = segmentText.trim();
-  final quoted = snippet.length > 140 ? '${snippet.substring(0, 140)}…' : snippet;
-  return 'This is $confidence ($pct%) — their $section mentions "$quoted", which closely relates to your search.';
+  final short = snippet.length > 100 ? '${snippet.substring(0, 100)}…' : snippet;
+  return 'Matched because their $section includes $short.';
 }

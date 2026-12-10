@@ -1,3 +1,4 @@
+import '../../core/utils/levenshtein.dart';
 import '../../data/models/resume.dart';
 
 /// How confident a [DuplicatePair] match is.
@@ -43,31 +44,9 @@ class DuplicateDetector {
     final nb = _normalizeName(b);
     if (na.isEmpty || nb.isEmpty) return 0;
     if (na == nb) return 1;
-    final distance = _levenshtein(na, nb);
+    final distance = levenshteinDistance(na, nb);
     final maxLen = na.length > nb.length ? na.length : nb.length;
     return 1 - (distance / maxLen);
-  }
-
-  static int _levenshtein(String a, String b) {
-    final la = a.length;
-    final lb = b.length;
-    var prev = List<int>.generate(lb + 1, (j) => j);
-    var curr = List<int>.filled(lb + 1, 0);
-    for (var i = 1; i <= la; i++) {
-      curr[0] = i;
-      for (var j = 1; j <= lb; j++) {
-        final cost = a[i - 1] == b[j - 1] ? 0 : 1;
-        curr[j] = [
-          curr[j - 1] + 1,
-          prev[j] + 1,
-          prev[j - 1] + cost,
-        ].reduce((x, y) => x < y ? x : y);
-      }
-      final tmp = prev;
-      prev = curr;
-      curr = tmp;
-    }
-    return prev[lb];
   }
 
   /// Scans [resumes] for likely duplicates.
@@ -96,12 +75,16 @@ class DuplicateDetector {
         if (group.length < 2) continue;
         for (var i = 0; i < group.length; i++) {
           for (var j = i + 1; j < group.length; j++) {
-            pairs.add(DuplicatePair(
-              a: group[i],
-              b: group[j],
-              type: DuplicateMatchType.exact,
-            ));
-            matchedIds..add(group[i].id)..add(group[j].id);
+            pairs.add(
+              DuplicatePair(
+                a: group[i],
+                b: group[j],
+                type: DuplicateMatchType.exact,
+              ),
+            );
+            matchedIds
+              ..add(group[i].id)
+              ..add(group[j].id);
           }
         }
       }
@@ -110,17 +93,21 @@ class DuplicateDetector {
     addExactBucketPairs(byEmail);
     addExactBucketPairs(byPhone);
 
-    final unmatched =
-        resumes.where((r) => !matchedIds.contains(r.id)).toList();
+    final unmatched = resumes.where((r) => !matchedIds.contains(r.id)).toList();
     for (var i = 0; i < unmatched.length; i++) {
       for (var j = i + 1; j < unmatched.length; j++) {
-        final sim = nameSimilarity(unmatched[i].fullName, unmatched[j].fullName);
+        final sim = nameSimilarity(
+          unmatched[i].fullName,
+          unmatched[j].fullName,
+        );
         if (sim >= nameThreshold) {
-          pairs.add(DuplicatePair(
-            a: unmatched[i],
-            b: unmatched[j],
-            type: DuplicateMatchType.possibleName,
-          ));
+          pairs.add(
+            DuplicatePair(
+              a: unmatched[i],
+              b: unmatched[j],
+              type: DuplicateMatchType.possibleName,
+            ),
+          );
         }
       }
     }

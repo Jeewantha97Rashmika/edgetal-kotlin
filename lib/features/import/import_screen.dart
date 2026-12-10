@@ -92,6 +92,18 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     }
   }
 
+  Future<void> _pickResumeFiles() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'docx'],
+      allowMultiple: true,
+    );
+    final paths = result?.files.map((f) => f.path).whereType<String>().toList();
+    if (paths != null && paths.isNotEmpty) {
+      await ref.read(importControllerProvider.notifier).importFromFiles(paths);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(importControllerProvider);
@@ -135,7 +147,11 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           ),
           const SizedBox(height: AppSpacing.lg),
           if (options[tab] == 'From Folder')
-            _FolderCard(busy: busy, onPick: _pickFolder)
+            _FolderCard(
+              busy: busy,
+              onPick: _pickFolder,
+              onPickFiles: _pickResumeFiles,
+            )
           else if (options[tab] == 'Cloud Folder')
             _CloudFolderCard(busy: busy, onPick: _pickFolder)
           else
@@ -208,7 +224,9 @@ class _Segmented extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: i == index ? context.scheme.surface : Colors.transparent,
+                    color: i == index
+                        ? context.scheme.surface
+                        : Colors.transparent,
                     borderRadius: AppRadius.card,
                     border: Border.all(
                       color: i == index
@@ -223,7 +241,9 @@ class _Segmented extends StatelessWidget {
                       color: i == index
                           ? context.colors.textPrimary
                           : context.colors.textSecondary,
-                      fontWeight: i == index ? FontWeight.w600 : FontWeight.normal,
+                      fontWeight: i == index
+                          ? FontWeight.w600
+                          : FontWeight.normal,
                     ),
                   ),
                 ),
@@ -236,9 +256,14 @@ class _Segmented extends StatelessWidget {
 }
 
 class _FolderCard extends StatelessWidget {
-  const _FolderCard({required this.busy, required this.onPick});
+  const _FolderCard({
+    required this.busy,
+    required this.onPick,
+    required this.onPickFiles,
+  });
   final bool busy;
   final VoidCallback onPick;
+  final VoidCallback onPickFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -248,7 +273,8 @@ class _FolderCard extends StatelessWidget {
         children: [
           const SectionHeader(
             title: '1. Import from local folder',
-            subtitle: 'Select a directory on this device containing PDF or DOCX resumes. '
+            subtitle:
+                'Select a directory on this device containing PDF or DOCX resumes. '
                 'The on-device AI reads each resume, extracts candidate data, and indexes profiles locally.',
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -256,6 +282,21 @@ class _FolderCard extends StatelessWidget {
             onPressed: busy ? null : onPick,
             icon: Icons.folder_open_outlined,
             label: 'Choose local folder',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: Text(
+              'or',
+              style: context.text.labelSmall?.copyWith(
+                color: context.colors.textMuted,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton.icon(
+            onPressed: busy ? null : onPickFiles,
+            icon: const Icon(Icons.description_outlined, size: 18),
+            label: const Text('Choose individual PDF/DOCX files'),
           ),
         ],
       ),
@@ -276,7 +317,8 @@ class _CloudFolderCard extends StatelessWidget {
         children: [
           const SectionHeader(
             title: '2. Import from Cloud Folder',
-            subtitle: 'Pick a folder from Google Drive, OneDrive, or iCloud Drive via your system file picker.',
+            subtitle:
+                'Pick a folder from Google Drive, OneDrive, or iCloud Drive via your system file picker.',
           ),
           const SizedBox(height: AppSpacing.md),
           Wrap(
@@ -285,8 +327,14 @@ class _CloudFolderCard extends StatelessWidget {
             children: const [
               _CloudBadge(label: 'Google Drive', icon: Icons.add_to_drive),
               _CloudBadge(label: 'OneDrive', icon: Icons.cloud_outlined),
-              _CloudBadge(label: 'iCloud Drive', icon: Icons.cloud_done_outlined),
-              _CloudBadge(label: 'Dropbox', icon: Icons.folder_special_outlined),
+              _CloudBadge(
+                label: 'iCloud Drive',
+                icon: Icons.cloud_done_outlined,
+              ),
+              _CloudBadge(
+                label: 'Dropbox',
+                icon: Icons.folder_special_outlined,
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -362,14 +410,17 @@ class _CsvCard extends StatelessWidget {
         children: [
           const SectionHeader(
             title: '3. Import CSV (File or Link)',
-            subtitle: 'Import candidate datasets from a local CSV file or public URL link.',
+            subtitle:
+                'Import candidate datasets from a local CSV file or public URL link.',
           ),
           const SizedBox(height: AppSpacing.lg),
           Text('Local CSV File', style: context.text.titleSmall),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Choose a .csv or .txt file containing candidate data from this device.',
-            style: context.text.bodySmall?.copyWith(color: context.colors.textSecondary),
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.textSecondary,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(
@@ -384,7 +435,9 @@ class _CsvCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Enter a publicly reachable web link pointing to a CSV file.',
-            style: context.text.bodySmall?.copyWith(color: context.colors.textSecondary),
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.textSecondary,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           TextField(
@@ -532,7 +585,9 @@ class _FormatsCard extends StatelessWidget {
   const _FormatsCard();
 
   Future<void> _downloadTemplate(BuildContext context) async {
-    final bytes = (await rootBundle.load(_templateAssetPath)).buffer.asUint8List();
+    final bytes = (await rootBundle.load(
+      _templateAssetPath,
+    )).buffer.asUint8List();
     final savedPath = await FilePicker.platform.saveFile(
       dialogTitle: 'Save import template',
       fileName: 'candidate_import_template.csv',
@@ -541,9 +596,9 @@ class _FormatsCard extends StatelessWidget {
       bytes: bytes,
     );
     if (!context.mounted || savedPath == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Template saved')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Template saved')));
   }
 
   @override
@@ -575,8 +630,9 @@ class _FormatsCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Files are parsed locally. Candidate data never leaves this device.',
-                  style: context.text.bodySmall
-                      ?.copyWith(color: context.colors.privacy),
+                  style: context.text.bodySmall?.copyWith(
+                    color: context.colors.privacy,
+                  ),
                 ),
               ),
             ],

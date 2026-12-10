@@ -54,8 +54,20 @@ class FolderImportService {
   Future<FolderImportResult> importFolder(
     String folderPath, {
     void Function(int done, int total)? onProgress,
+  }) => _importFiles(FolderImporter.scan(folderPath), onProgress: onProgress);
+
+  /// Same pipeline as [importFolder], but for individually-picked files — the
+  /// iOS file picker greys out files when only a folder can be chosen, which
+  /// reads as broken, so Import also offers picking PDFs/DOCX directly.
+  Future<FolderImportResult> importFiles(
+    List<String> filePaths, {
+    void Function(int done, int total)? onProgress,
+  }) => _importFiles(filePaths.map(File.new).toList(), onProgress: onProgress);
+
+  Future<FolderImportResult> _importFiles(
+    List<File> files, {
+    void Function(int done, int total)? onProgress,
   }) async {
-    final files = FolderImporter.scan(folderPath);
     var imported = 0;
     final skipped = <FolderImportSkip>[];
 
@@ -88,14 +100,20 @@ class FolderImportService {
     // pays for the files that actually changed.
     final existing = await _repo.getResumeByExternalId(resumeId);
     if (existing != null) {
-      return FolderImportSkip(file.path, FolderImportSkipReason.alreadyImported);
+      return FolderImportSkip(
+        file.path,
+        FolderImportSkipReason.alreadyImported,
+      );
     }
 
     final String rawText;
     try {
       rawText = await FolderImporter.extractText(file);
     } on EmptyResumeTextException {
-      return FolderImportSkip(file.path, FolderImportSkipReason.noExtractableText);
+      return FolderImportSkip(
+        file.path,
+        FolderImportSkipReason.noExtractableText,
+      );
     } catch (_) {
       return FolderImportSkip(file.path, FolderImportSkipReason.unreadable);
     }
@@ -107,27 +125,34 @@ class FolderImportService {
       fields = null;
     }
     if (fields == null) {
-      return FolderImportSkip(file.path, FolderImportSkipReason.aiExtractionFailed);
+      return FolderImportSkip(
+        file.path,
+        FolderImportSkipReason.aiExtractionFailed,
+      );
     }
 
     final fileName = file.path.split(Platform.pathSeparator).last;
-    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'pdf';
+    final ext = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : 'pdf';
 
-    await _repo.insertOrUpdateResume(Resume(
-      resumeId: resumeId,
-      fullName: fields.fullName.isEmpty ? fileName : fields.fullName,
-      email: fields.email,
-      phoneNumber: fields.phone,
-      rawText: rawText,
-      summary: fields.summary,
-      skills: fields.skills,
-      experience: fields.experience,
-      education: fields.education,
-      certifications: fields.certifications,
-      category: fields.category,
-      sourceFile: fileName,
-      fileFormat: ext,
-    ));
+    await _repo.insertOrUpdateResume(
+      Resume(
+        resumeId: resumeId,
+        fullName: fields.fullName.isEmpty ? fileName : fields.fullName,
+        email: fields.email,
+        phoneNumber: fields.phone,
+        rawText: rawText,
+        summary: fields.summary,
+        skills: fields.skills,
+        experience: fields.experience,
+        education: fields.education,
+        certifications: fields.certifications,
+        category: fields.category,
+        sourceFile: fileName,
+        fileFormat: ext,
+      ),
+    );
     return null;
   }
 

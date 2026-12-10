@@ -177,8 +177,10 @@ class _CandidatesList extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
@@ -221,10 +223,16 @@ class _CandidatesList extends StatelessWidget {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: _StatCard(
-                        value: jobsState.jobs.where((j) => j.status == 'Open').isEmpty
+                        value:
+                            jobsState.jobs
+                                .where((j) => j.status == 'Open')
+                                .isEmpty
                             ? '+'
                             : '${jobsState.jobs.where((j) => j.status == 'Open').length}',
-                        label: jobsState.jobs.where((j) => j.status == 'Open').isEmpty
+                        label:
+                            jobsState.jobs
+                                .where((j) => j.status == 'Open')
+                                .isEmpty
                             ? 'Create a job'
                             : 'Active jobs',
                         icon: Icons.work_outline,
@@ -277,7 +285,10 @@ class _CandidatesList extends StatelessWidget {
                 borderColor: context.colors.warning.withValues(alpha: 0.4),
                 child: Row(
                   children: [
-                    Icon(Icons.fact_check_outlined, color: context.colors.warning),
+                    Icon(
+                      Icons.fact_check_outlined,
+                      color: context.colors.warning,
+                    ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Text(
@@ -423,35 +434,36 @@ class _CandidateCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        resume.fullName,
-                        style: context.text.titleSmall,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (stage != null) ...[
-                      AppPill(
-                        label: stage!,
-                        color: stageColors[stage],
-                        background:
-                            (stageColors[stage] ?? context.colors.border)
-                                .withValues(alpha: 0.12),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                    ],
-                    if (resume.isEmbedded)
-                      AppPill(
-                        label: 'Indexed',
-                        icon: Icons.check_circle_outline,
-                        color: context.colors.privacy,
-                        background: context.colors.privacySubtle,
-                      ),
-                  ],
+                Text(
+                  resume.fullName,
+                  style: context.text.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
+                if (stage != null || resume.isEmbedded) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: 4,
+                    children: [
+                      if (stage != null)
+                        AppPill(
+                          label: stage!,
+                          color: stageColors[stage],
+                          background:
+                              (stageColors[stage] ?? context.colors.border)
+                                  .withValues(alpha: 0.12),
+                        ),
+                      if (resume.isEmbedded)
+                        AppPill(
+                          label: 'Indexed',
+                          icon: Icons.check_circle_outline,
+                          color: context.colors.privacy,
+                          background: context.colors.privacySubtle,
+                        ),
+                    ],
+                  ),
+                ],
                 if (resume.category.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(resume.category, style: context.text.bodySmall),
@@ -460,8 +472,9 @@ class _CandidateCard extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     resume.summary,
-                    style: context.text.bodySmall
-                        ?.copyWith(color: context.colors.textSecondary),
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -528,15 +541,20 @@ class _StatCard extends StatelessWidget {
             children: [
               Text(
                 value,
-                style: context.text.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.bold, color: foreground),
+                style: context.text.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: foreground,
+                ),
               ),
               const SizedBox(height: 4),
               Row(
                 children: [
                   Icon(icon, size: 16, color: foreground),
                   const SizedBox(width: 4),
-                  Text(label, style: context.text.labelSmall?.copyWith(color: foreground)),
+                  Text(
+                    label,
+                    style: context.text.labelSmall?.copyWith(color: foreground),
+                  ),
                 ],
               ),
             ],

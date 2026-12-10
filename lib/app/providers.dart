@@ -17,12 +17,16 @@ import '../domain/llm/resume_extraction_agent.dart';
 import '../domain/llm/search_agent.dart';
 import '../domain/monitor/performance_monitor.dart';
 import '../domain/monitor/resource_profiler.dart';
+import '../domain/search/related_terms_service.dart';
+import '../domain/search/spelling_corrector.dart';
 import '../domain/search/vector_search_engine.dart';
 
 /// Composition root. One place to see the whole dependency graph and to swap an
 /// implementation (e.g. the persistence backend or the ML providers) for tests.
 
-final localDatabaseProvider = Provider<LocalDatabase>((_) => LocalDatabase.instance);
+final localDatabaseProvider = Provider<LocalDatabase>(
+  (_) => LocalDatabase.instance,
+);
 
 final resumeRepositoryProvider = Provider<ResumeRepository>(
   (ref) => ResumeRepository(ref.watch(localDatabaseProvider)),
@@ -36,13 +40,17 @@ final performanceMonitorProvider = Provider<PerformanceMonitor>(
   (ref) => PerformanceMonitor(ref.watch(resumeRepositoryProvider)),
 );
 
-final resourceProfilerProvider = Provider<ResourceProfiler>((_) => ResourceProfiler());
+final resourceProfilerProvider = Provider<ResourceProfiler>(
+  (_) => ResourceProfiler(),
+);
 
-final inferenceBackendPreferenceProvider =
-    Provider<InferenceBackendPreference>((_) => InferenceBackendPreference());
+final inferenceBackendPreferenceProvider = Provider<InferenceBackendPreference>(
+  (_) => InferenceBackendPreference(),
+);
 
-final inAppGuideServiceProvider =
-    Provider<InAppGuideService>((_) => InAppGuideService());
+final inAppGuideServiceProvider = Provider<InAppGuideService>(
+  (_) => InAppGuideService(),
+);
 
 final embeddingProviderProvider = Provider<EmbeddingProvider>(
   (_) => NativeEmbeddingProvider(),
@@ -50,6 +58,14 @@ final embeddingProviderProvider = Provider<EmbeddingProvider>(
 
 final vectorSearchEngineProvider = Provider<VectorSearchEngine>(
   (ref) => VectorSearchEngine(ref.watch(performanceMonitorProvider)),
+);
+
+final relatedTermsServiceProvider = Provider<RelatedTermsService>(
+  (ref) => RelatedTermsService(ref.watch(llmProviderProvider)),
+);
+
+final spellingCorrectorProvider = Provider<SpellingCorrector>(
+  (_) => SpellingCorrector(),
 );
 
 final downloadManagerProvider = Provider<ModelDownloadManager>(

@@ -88,79 +88,123 @@ class ImportController extends StateNotifier<ImportUiState> {
     state = const ImportLoading('Parsing resumes…');
     final result = CsvImporter.import(csv, sourceFile: sourceFile);
     if (result.resumes.isEmpty) {
-      state = const ImportError('No rows found. Check the CSV has a header row.');
+      state = const ImportError(
+        'No rows found. Check the CSV has a header row.',
+      );
       return;
     }
     for (final resume in result.resumes) {
       await _repo.insertOrUpdateResume(resume);
     }
 
-    state = ImportLoading('Indexing ${result.resumes.length} resumes on-device…');
+    state = ImportLoading(
+      'Indexing ${result.resumes.length} resumes on-device…',
+    );
     final total = result.resumes.length;
-    await _ingestion.embedAllPending(onProgress: (done, _) {
-      state = ImportLoading(
-        'Indexing $done of $total resumes on-device…',
-        progress: total == 0 ? null : done / total,
-      );
-    });
+    await _ingestion.embedAllPending(
+      onProgress: (done, _) {
+        state = ImportLoading(
+          'Indexing $done of $total resumes on-device…',
+          progress: total == 0 ? null : done / total,
+        );
+      },
+    );
 
     _ref.read(libraryRevisionProvider.notifier).state++;
-    final message = 'Imported ${result.resumes.length} resumes '
+    final message =
+        'Imported ${result.resumes.length} resumes '
         '(${_formatName(result.format)} format) and indexed them locally.';
     await _notifyImportComplete(message);
     state = ImportSuccess(message);
   }
 
   Future<void> importFromFolder(String folderPath) async {
+    if (!_checkFolderImportReady()) return;
+    state = const ImportLoading('Scanning folder…');
+    try {
+      final result = await _folderImport.importFolder(
+        folderPath,
+        onProgress: _onFolderImportProgress,
+      );
+      await _finishFolderImport(
+        result,
+        emptyMessage: 'No PDF or DOCX files found in that folder.',
+      );
+    } catch (e) {
+      state = ImportError('Could not import folder: $e');
+    }
+  }
+
+  /// Picks individual PDF/DOCX files instead of a whole folder — the iOS file
+  /// picker greys out files when only a folder selection is offered, which
+  /// reads as broken to users who just want to pick a couple of resumes.
+  Future<void> importFromFiles(List<String> filePaths) async {
+    if (!_checkFolderImportReady()) return;
+    state = const ImportLoading('Reading files…');
+    try {
+      final result = await _folderImport.importFiles(
+        filePaths,
+        onProgress: _onFolderImportProgress,
+      );
+      await _finishFolderImport(
+        result,
+        emptyMessage: 'Could not read any of the selected files.',
+      );
+    } catch (e) {
+      state = ImportError('Could not import files: $e');
+    }
+  }
+
+  bool _checkFolderImportReady() {
     if (!isFolderImportSupported) {
       state = const ImportError(
         'Folder import is not available on this platform yet.',
       );
-      return;
+      return false;
     }
     if (!_llm.isModelAvailable) {
       state = const ImportError(
         'Folder import needs the on-device AI model to read resume fields. '
         'Download it from Settings & Models first.',
       );
+      return false;
+    }
+    return true;
+  }
+
+  void _onFolderImportProgress(int done, int total) {
+    state = ImportLoading(
+      'Processing $done of $total resumes…',
+      progress: total == 0 ? null : done / total,
+    );
+  }
+
+  Future<void> _finishFolderImport(
+    FolderImportResult result, {
+    required String emptyMessage,
+  }) async {
+    if (result.imported == 0 && result.skipped.isEmpty) {
+      state = ImportError(emptyMessage);
       return;
     }
 
-    state = const ImportLoading('Scanning folder…');
-    try {
-      final result = await _folderImport.importFolder(
-        folderPath,
-        onProgress: (done, total) {
-          state = ImportLoading(
-            'Processing $done of $total resumes…',
-            progress: total == 0 ? null : done / total,
-          );
-        },
-      );
-
-      if (result.imported == 0 && result.skipped.isEmpty) {
-        state = const ImportError('No PDF or DOCX files found in that folder.');
-        return;
-      }
-
-      if (result.imported > 0) {
-        state = ImportLoading('Indexing ${result.imported} resumes on-device…');
-        final total = result.imported;
-        await _ingestion.embedAllPending(onProgress: (done, _) {
+    if (result.imported > 0) {
+      state = ImportLoading('Indexing ${result.imported} resumes on-device…');
+      final total = result.imported;
+      await _ingestion.embedAllPending(
+        onProgress: (done, _) {
           state = ImportLoading(
             'Indexing $done of $total resumes on-device…',
             progress: total == 0 ? null : done / total,
           );
-        });
-        _ref.read(libraryRevisionProvider.notifier).state++;
-      }
-
-      final message = _summarize(result);
-      if (result.imported > 0) await _notifyImportComplete(message);
-      state = ImportSuccess(message);
-    } catch (e) {
-      state = ImportError('Could not import folder: $e');
+        },
+      );
+      _ref.read(libraryRevisionProvider.notifier).state++;
     }
+
+    final message = _summarize(result);
+    if (result.imported > 0) await _notifyImportComplete(message);
+    state = ImportSuccess(message);
   }
 
   String _summarize(FolderImportResult result) {
@@ -183,41 +227,43 @@ class ImportController extends StateNotifier<ImportUiState> {
   }
 
   String _reasonLabel(FolderImportSkipReason reason) => switch (reason) {
-        FolderImportSkipReason.unreadable => 'unreadable',
-        FolderImportSkipReason.noExtractableText => 'no extractable text',
-        FolderImportSkipReason.aiExtractionFailed => 'AI extraction failed',
-        FolderImportSkipReason.alreadyImported => 'already imported',
-      };
+    FolderImportSkipReason.unreadable => 'unreadable',
+    FolderImportSkipReason.noExtractableText => 'no extractable text',
+    FolderImportSkipReason.aiExtractionFailed => 'AI extraction failed',
+    FolderImportSkipReason.alreadyImported => 'already imported',
+  };
 
   /// Records an "import complete" notification, plus a "possible duplicates"
   /// one if the newly imported resumes collide with existing candidates.
   Future<void> _notifyImportComplete(String message) async {
-    await _repo.addNotification(AppNotification(
-      type: 'import',
-      title: 'Import complete',
-      body: message,
-    ));
+    await _repo.addNotification(
+      AppNotification(type: 'import', title: 'Import complete', body: message),
+    );
 
     final pairs = DuplicateDetector.findDuplicates(await _repo.getAllResumes());
     if (pairs.isNotEmpty) {
-      await _repo.addNotification(AppNotification(
-        type: 'duplicate',
-        title: 'Possible duplicates found',
-        body: '${pairs.length} candidate pair(s) may be the same person.',
-        route: '/duplicates',
-      ));
+      await _repo.addNotification(
+        AppNotification(
+          type: 'duplicate',
+          title: 'Possible duplicates found',
+          body: '${pairs.length} candidate pair(s) may be the same person.',
+          route: '/duplicates',
+        ),
+      );
     }
   }
 
   Future<void> generateEmbeddings() async {
     state = const ImportLoading('Re-indexing resumes on-device…');
     try {
-      final count = await _ingestion.embedAllPending(onProgress: (done, total) {
-        state = ImportLoading(
-          'Indexing $done of $total resumes…',
-          progress: total == 0 ? null : done / total,
-        );
-      });
+      final count = await _ingestion.embedAllPending(
+        onProgress: (done, total) {
+          state = ImportLoading(
+            'Indexing $done of $total resumes…',
+            progress: total == 0 ? null : done / total,
+          );
+        },
+      );
       _ref.read(libraryRevisionProvider.notifier).state++;
       state = ImportSuccess(
         count == 0 ? 'All resumes already indexed.' : 'Indexed $count resumes.',
@@ -230,19 +276,19 @@ class ImportController extends StateNotifier<ImportUiState> {
   void reset() => state = const ImportIdle();
 
   String _formatName(CsvFormat f) => switch (f) {
-        CsvFormat.kaggle => 'Kaggle',
-        CsvFormat.extended => 'Extended',
-        CsvFormat.custom => 'auto-detected',
-      };
+    CsvFormat.kaggle => 'Kaggle',
+    CsvFormat.extended => 'Extended',
+    CsvFormat.custom => 'auto-detected',
+  };
 }
 
 final importControllerProvider =
     StateNotifierProvider<ImportController, ImportUiState>((ref) {
-  return ImportController(
-    ref.watch(resumeRepositoryProvider),
-    ref.watch(ingestionServiceProvider),
-    ref.watch(folderImportServiceProvider),
-    ref.watch(llmProviderProvider),
-    ref,
-  );
-});
+      return ImportController(
+        ref.watch(resumeRepositoryProvider),
+        ref.watch(ingestionServiceProvider),
+        ref.watch(folderImportServiceProvider),
+        ref.watch(llmProviderProvider),
+        ref,
+      );
+    });

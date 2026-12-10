@@ -41,8 +41,10 @@ class _PageScaffoldState extends State<PageScaffold>
     duration: const Duration(milliseconds: 320),
   )..forward();
 
-  late final Animation<double> _fade =
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOut,
+  );
 
   @override
   void dispose() {
@@ -60,8 +62,9 @@ class _PageScaffoldState extends State<PageScaffold>
       child: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints:
-                const BoxConstraints(maxWidth: AppSpacing.contentMaxWidth),
+            constraints: const BoxConstraints(
+              maxWidth: AppSpacing.contentMaxWidth,
+            ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.lg,
@@ -90,7 +93,8 @@ class _PageScaffoldState extends State<PageScaffold>
                         child: widget.scrollableBody
                             ? SingleChildScrollView(
                                 padding: const EdgeInsets.only(
-                                    bottom: AppSpacing.xxl),
+                                  bottom: AppSpacing.xxl,
+                                ),
                                 child: widget.body,
                               )
                             : widget.body,
@@ -125,19 +129,25 @@ class _Header extends StatelessWidget {
     final scaffold = Scaffold.maybeOf(context);
     final hasDrawer = scaffold?.hasDrawer ?? false;
 
+    // The hamburger menu sits at the top-left, same slot a back arrow would
+    // use on a pushed screen — only one of the two ever applies to a given
+    // screen, so there's no ambiguity between "open menu" and "go back".
+    final leadingWidget =
+        leading ??
+        (hasDrawer
+            ? IconButton(
+                icon: const Icon(Icons.menu),
+                tooltip: 'Menu',
+                onPressed: () => scaffold?.openDrawer(),
+              )
+            : null);
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        if (leading != null) ...[
-          leading!,
+        if (leadingWidget != null) ...[
+          leadingWidget,
           const SizedBox(width: AppSpacing.md),
-        ] else if (hasDrawer) ...[
-          IconButton(
-            icon: const Icon(Icons.more_vert),
-            tooltip: 'Menu',
-            onPressed: () => scaffold?.openDrawer(),
-          ),
-          const SizedBox(width: AppSpacing.sm),
         ],
         Expanded(
           child: Column(
