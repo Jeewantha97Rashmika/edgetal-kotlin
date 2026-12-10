@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/theme_x.dart';
@@ -18,33 +19,20 @@ class InsightsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(insightsControllerProvider);
     final notifier = ref.read(insightsControllerProvider.notifier);
+    final busy = state.running || state.profiling;
 
     return PageScaffold(
       title: 'Insights',
       subtitle: 'On-device performance — measured, not promised',
-      actions: [
-        if (state.metrics.isNotEmpty)
-          IconButton(
-            tooltip: 'Copy CSV',
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: notifier.exportCsv()));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Benchmark CSV copied')),
-              );
-            },
-            icon: const Icon(Icons.copy_all_outlined),
-          ),
-        if (state.metrics.isNotEmpty)
-          IconButton(
-            tooltip: 'Clear',
-            onPressed: notifier.clear,
-            icon: const Icon(Icons.delete_outline),
-          ),
-      ],
+      leading: IconButton(
+        tooltip: 'Back',
+        onPressed: () => context.pop(),
+        icon: const Icon(Icons.arrow_back),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (state.running)
+          if (busy)
             const Padding(
               padding: EdgeInsets.only(bottom: AppSpacing.lg),
               child: LinearProgressIndicator(),
@@ -53,75 +41,157 @@ class InsightsScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
               children: [
-                _ResourceProfileSection(state: state, notifier: notifier),
-                const SizedBox(height: AppSpacing.xl),
-                const SectionHeader(title: 'Retrieval benchmark'),
-                const SizedBox(height: AppSpacing.md),
-                if (state.metrics.isEmpty && !state.running)
-                  EmptyState(
-                    icon: Icons.insights_outlined,
-                    title: 'No measurements yet',
-                    message:
-                        'Run the evaluation suite to benchmark on-device retrieval latency and precision.',
-                    action: AppGradientButton(
-                      onPressed: notifier.runAutoBenchmark,
-                      icon: Icons.play_arrow_rounded,
-                      label: 'Run evaluation suite',
-                    ),
-                  )
-                else ...[
-                  StatStrip(items: [
-                    StatItem(
-                      label: 'Avg retrieval',
-                      value: '${state.summary.avgRetrievalMs.toStringAsFixed(0)} ms',
-                      icon: Icons.speed_outlined,
-                    ),
-                    StatItem(
-                      label: 'Avg indexing',
-                      value: '${state.summary.avgIngestionMs.toStringAsFixed(0)} ms',
-                      icon: Icons.memory_outlined,
-                    ),
-                    StatItem(
-                      label: 'Mean P@5',
-                      value: state.summary.meanPrecision.toStringAsFixed(2),
-                      icon: Icons.center_focus_strong_outlined,
-                    ),
-                  ]),
-                  const SizedBox(height: AppSpacing.lg),
-                  AppCard(
-                    color: context.colors.surfaceSubtle,
-                    child: Row(
-                      children: [
-                        Icon(Icons.smartphone_outlined,
-                            size: 18, color: context.colors.textSecondary),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            state.summary.deviceInfo,
-                            style: context.text.bodySmall,
-                          ),
-                        ),
-                        FilledButton.tonalIcon(
-                          onPressed:
-                              state.running ? null : notifier.runAutoBenchmark,
-                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                          label: const Text('Run suite'),
-                        ),
-                      ],
-                    ),
+                StatStrip(items: [
+                  StatItem(
+                    label: 'Avg search speed',
+                    value: state.summary.avgRetrievalMs > 0
+                        ? '${state.summary.avgRetrievalMs.toStringAsFixed(0)} ms'
+                        : '— ms',
+                    icon: Icons.speed_outlined,
                   ),
-                  const SizedBox(height: AppSpacing.xl),
-                  const SectionHeader(title: 'Recent measurements'),
-                  const SizedBox(height: AppSpacing.md),
-                  for (final (i, m) in state.metrics.reversed.indexed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: StaggeredEntrance(
-                        index: i,
-                        child: _MetricRow(metric: m),
+                  const StatItem(
+                    label: 'Sent to the cloud',
+                    value: '0 bytes',
+                    icon: Icons.cloud_off_outlined,
+                  ),
+                ]),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Icon(Icons.offline_bolt_outlined,
+                        size: 16, color: context.colors.privacy),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Works offline — every measurement below runs on this device.',
+                        style: context.text.bodySmall
+                            ?.copyWith(color: context.colors.privacy),
                       ),
                     ),
-                ],
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                AppGradientButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          await notifier.runAutoBenchmark();
+                          await notifier.runSustainedProfile(totalQueries: 10);
+                        },
+                  icon: Icons.phone_iphone_outlined,
+                  label: busy ? 'Testing…' : 'Test my phone',
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                Theme(
+                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: Text('Advanced details', style: context.text.titleSmall),
+                    childrenPadding: const EdgeInsets.only(top: AppSpacing.md),
+                    children: [
+                      _ResourceProfileSection(state: state, notifier: notifier),
+                      const SizedBox(height: AppSpacing.xl),
+                      const SectionHeader(title: 'Retrieval benchmark'),
+                      const SizedBox(height: AppSpacing.md),
+                      if (state.metrics.isEmpty && !state.running)
+                        EmptyState(
+                          icon: Icons.insights_outlined,
+                          title: 'No measurements yet',
+                          message:
+                              'Run the evaluation suite to benchmark on-device retrieval latency and precision.',
+                          action: AppGradientButton(
+                            onPressed: notifier.runAutoBenchmark,
+                            icon: Icons.play_arrow_rounded,
+                            label: 'Run evaluation suite',
+                          ),
+                        )
+                      else ...[
+                        StatStrip(items: [
+                          StatItem(
+                            label: 'Avg retrieval',
+                            value:
+                                '${state.summary.avgRetrievalMs.toStringAsFixed(0)} ms',
+                            icon: Icons.speed_outlined,
+                          ),
+                          StatItem(
+                            label: 'Avg indexing',
+                            value:
+                                '${state.summary.avgIngestionMs.toStringAsFixed(0)} ms',
+                            icon: Icons.memory_outlined,
+                          ),
+                          StatItem(
+                            label: 'Mean P@5',
+                            value: state.summary.meanPrecision.toStringAsFixed(2),
+                            icon: Icons.center_focus_strong_outlined,
+                          ),
+                        ]),
+                        const SizedBox(height: AppSpacing.lg),
+                        AppCard(
+                          color: context.colors.surfaceSubtle,
+                          child: Row(
+                            children: [
+                              Icon(Icons.smartphone_outlined,
+                                  size: 18, color: context.colors.textSecondary),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  state.summary.deviceInfo,
+                                  style: context.text.bodySmall,
+                                ),
+                              ),
+                              FilledButton.tonalIcon(
+                                onPressed:
+                                    state.running ? null : notifier.runAutoBenchmark,
+                                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                                label: const Text('Run suite'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (state.metrics.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: () {
+                                    Clipboard.setData(
+                                        ClipboardData(text: notifier.exportCsv()));
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text('Benchmark CSV copied')),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.copy_all_outlined, size: 18),
+                                  label: const Text('Copy CSV'),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: notifier.clear,
+                                  icon: const Icon(Icons.delete_outline, size: 18),
+                                  label: const Text('Clear'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.xl),
+                        const SectionHeader(title: 'Recent measurements'),
+                        const SizedBox(height: AppSpacing.md),
+                        for (final (i, m) in state.metrics.reversed.indexed)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                            child: StaggeredEntrance(
+                              index: i,
+                              child: _MetricRow(metric: m),
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

@@ -221,13 +221,16 @@ class _CandidatesList extends StatelessWidget {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: _StatCard(
-                        value: '${state.embeddedCount}',
-                        label: 'Indexed',
-                        icon: Icons.bolt,
+                        value: jobsState.jobs.where((j) => j.status == 'Open').isEmpty
+                            ? '+'
+                            : '${jobsState.jobs.where((j) => j.status == 'Open').length}',
+                        label: jobsState.jobs.where((j) => j.status == 'Open').isEmpty
+                            ? 'Create a job'
+                            : 'Active jobs',
+                        icon: Icons.work_outline,
                         color: AppPalette.warmGold,
                         foreground: AppPalette.midnightNavy,
-                        selected: state.embeddedOnly,
-                        onTap: controller.toggleEmbeddedOnly,
+                        onTap: () => context.go('/jobs'),
                       ),
                     ),
                   ],
@@ -488,7 +491,6 @@ class _StatCard extends StatelessWidget {
     required this.foreground,
     required this.onTap,
     this.borderColor,
-    this.selected = false,
   });
 
   final String value;
@@ -497,7 +499,6 @@ class _StatCard extends StatelessWidget {
   final Color color;
   final Color foreground;
   final Color? borderColor;
-  final bool selected;
   final VoidCallback onTap;
 
   @override
@@ -518,24 +519,17 @@ class _StatCard extends StatelessWidget {
             borderRadius: AppRadius.cardXl,
             boxShadow: AppShadow.soft(color),
             border: Border.all(
-              color: selected ? foreground : (borderColor ?? Colors.transparent),
-              width: selected ? 2 : (borderColor != null ? 1.5 : 0),
+              color: borderColor ?? Colors.transparent,
+              width: borderColor != null ? 1.5 : 0,
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    value,
-                    style: context.text.headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.bold, color: foreground),
-                  ),
-                  if (selected)
-                    Icon(Icons.check_circle, size: 16, color: foreground),
-                ],
+              Text(
+                value,
+                style: context.text.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.bold, color: foreground),
               ),
               const SizedBox(height: 4),
               Row(

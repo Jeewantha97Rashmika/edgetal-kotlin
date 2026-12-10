@@ -1,29 +1,96 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/theme_x.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../shared/page_scaffold.dart';
 
-class BackupScreen extends StatefulWidget {
+class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
 
   @override
-  State<BackupScreen> createState() => _BackupScreenState();
+  ConsumerState<BackupScreen> createState() => _BackupScreenState();
 }
 
-class _BackupScreenState extends State<BackupScreen> {
+class _BackupScreenState extends ConsumerState<BackupScreen> {
   String _selectedFormat = 'CSV';
-  bool _exportSuccess = false;
+  bool _busy = false;
+  String? _lastResultMessage;
 
-  void _runExport() {
-    setState(() => _exportSuccess = true);
+  Future<void> _runExport() async {
+    setState(() {
+      _busy = true;
+      _lastResultMessage = null;
+    });
+    try {
+      final service = ref.read(backupServiceProvider);
+      final isCsv = _selectedFormat == 'CSV';
+      final content = isCsv ? await service.buildCsv() : await service.buildJson();
+      final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save candidate export',
+        fileName: 'edgetal_export_$stamp.${isCsv ? 'csv' : 'json'}',
+        type: FileType.custom,
+        allowedExtensions: [isCsv ? 'csv' : 'json'],
+        bytes: Uint8List.fromList(utf8.encode(content)),
+      );
+      if (!mounted) return;
+      if (savedPath == null) {
+        setState(() => _lastResultMessage = null);
+        return;
+      }
+      setState(() => _lastResultMessage = 'Export complete — saved as $_selectedFormat');
+      _showSnack('Export complete — saved as $_selectedFormat', AppPalette.privacyEmerald);
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Export failed: $e', Theme.of(context).colorScheme.error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _runRestore() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    final path = result?.files.single.path;
+    if (path == null) return;
+
+    setState(() {
+      _busy = true;
+      _lastResultMessage = null;
+    });
+    try {
+      final content = await File(path).readAsString();
+      final restoreResult =
+          await ref.read(backupServiceProvider).restoreFromJson(content);
+      await ref.read(ingestionServiceProvider).embedAllPending();
+      ref.read(libraryRevisionProvider.notifier).state++;
+      if (!mounted) return;
+      final message = 'Restored ${restoreResult.restored} new, '
+          'updated ${restoreResult.updated} existing candidate(s)';
+      setState(() => _lastResultMessage = message);
+      _showSnack(message, AppPalette.privacyEmerald);
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Restore failed: $e', Theme.of(context).colorScheme.error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showSnack(String message, Color color) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppPalette.privacyEmerald,
-        content: Text('Export complete — candidate pool saved as $_selectedFormat'),
-      ),
+      SnackBar(backgroundColor: color, content: Text(message)),
     );
   }
 
@@ -40,7 +107,6 @@ class _BackupScreenState extends State<BackupScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Format Selector
           Row(
             children: [
               Expanded(
@@ -78,8 +144,15 @@ class _BackupScreenState extends State<BackupScreen> {
               ),
             ],
           ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            _selectedFormat == 'CSV'
+                ? 'CSV can be re-imported on another device through Import.'
+                : 'JSON keeps every field and can be restored below, including '
+                    'matching existing candidates instead of duplicating them.',
+            style: context.text.bodySmall?.copyWith(color: context.colors.textMuted),
+          ),
           const SizedBox(height: AppSpacing.xl),
-          // Destination Info Card
           Container(
             padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
@@ -97,14 +170,14 @@ class _BackupScreenState extends State<BackupScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Destination: Local Device Storage',
+                        'Destination: wherever you choose on this device',
                         style: context.text.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: context.colors.textPrimary,
                         ),
                       ),
                       Text(
-                        'Files app / Downloads folder',
+                        'Nothing is uploaded — you pick the save location',
                         style: context.text.bodySmall?.copyWith(
                           color: context.colors.textMuted,
                         ),
@@ -112,18 +185,26 @@ class _BackupScreenState extends State<BackupScreen> {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right, color: context.colors.textPrimary),
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.xl),
-          // Export Button
           AppGradientButton(
-            onPressed: _runExport,
+            onPressed: _busy ? null : _runExport,
             icon: Icons.ios_share,
             label: 'Export All Candidate Data',
           ),
-          if (_exportSuccess) ...[
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _runRestore,
+            icon: const Icon(Icons.restore_outlined),
+            label: const Text('Restore from JSON backup'),
+          ),
+          if (_busy) ...[
+            const SizedBox(height: AppSpacing.lg),
+            const Center(child: LoadingDots()),
+          ],
+          if (_lastResultMessage != null) ...[
             const SizedBox(height: AppSpacing.lg),
             Container(
               padding: const EdgeInsets.all(AppSpacing.md),
@@ -139,7 +220,7 @@ class _BackupScreenState extends State<BackupScreen> {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Text(
-                      'Export complete — saved to local Files',
+                      _lastResultMessage!,
                       style: context.text.labelLarge?.copyWith(
                         color: AppPalette.privacyEmerald,
                         fontWeight: FontWeight.bold,

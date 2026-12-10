@@ -6,7 +6,9 @@ import 'package:http/http.dart' as http;
 
 import '../../app/providers.dart';
 import '../../data/importer/csv_importer.dart';
+import '../../data/models/app_notification.dart';
 import '../../data/repository/resume_repository.dart';
+import '../../domain/dedup/duplicate_detector.dart';
 import '../../domain/ingestion/embedding_ingestion_service.dart';
 import '../../domain/ingestion/folder_import_service.dart';
 import '../../domain/llm/llm_provider.dart';
@@ -103,10 +105,10 @@ class ImportController extends StateNotifier<ImportUiState> {
     });
 
     _ref.read(libraryRevisionProvider.notifier).state++;
-    state = ImportSuccess(
-      'Imported ${result.resumes.length} resumes '
-      '(${_formatName(result.format)} format) and indexed them locally.',
-    );
+    final message = 'Imported ${result.resumes.length} resumes '
+        '(${_formatName(result.format)} format) and indexed them locally.';
+    await _notifyImportComplete(message);
+    state = ImportSuccess(message);
   }
 
   Future<void> importFromFolder(String folderPath) async {
@@ -153,7 +155,9 @@ class ImportController extends StateNotifier<ImportUiState> {
         _ref.read(libraryRevisionProvider.notifier).state++;
       }
 
-      state = ImportSuccess(_summarize(result));
+      final message = _summarize(result);
+      if (result.imported > 0) await _notifyImportComplete(message);
+      state = ImportSuccess(message);
     } catch (e) {
       state = ImportError('Could not import folder: $e');
     }
@@ -184,6 +188,26 @@ class ImportController extends StateNotifier<ImportUiState> {
         FolderImportSkipReason.aiExtractionFailed => 'AI extraction failed',
         FolderImportSkipReason.alreadyImported => 'already imported',
       };
+
+  /// Records an "import complete" notification, plus a "possible duplicates"
+  /// one if the newly imported resumes collide with existing candidates.
+  Future<void> _notifyImportComplete(String message) async {
+    await _repo.addNotification(AppNotification(
+      type: 'import',
+      title: 'Import complete',
+      body: message,
+    ));
+
+    final pairs = DuplicateDetector.findDuplicates(await _repo.getAllResumes());
+    if (pairs.isNotEmpty) {
+      await _repo.addNotification(AppNotification(
+        type: 'duplicate',
+        title: 'Possible duplicates found',
+        body: '${pairs.length} candidate pair(s) may be the same person.',
+        route: '/duplicates',
+      ));
+    }
+  }
 
   Future<void> generateEmbeddings() async {
     state = const ImportLoading('Re-indexing resumes on-device…');

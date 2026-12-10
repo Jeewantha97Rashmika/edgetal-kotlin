@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/theme_x.dart';
+import '../notifications/notifications_controller.dart';
 
-class DrawerPanel extends StatelessWidget {
+class DrawerPanel extends ConsumerWidget {
   const DrawerPanel({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(unreadNotificationCountProvider);
     return Drawer(
       backgroundColor: context.scheme.surface,
       child: SafeArea(
@@ -107,9 +110,10 @@ class DrawerPanel extends StatelessWidget {
             _DrawerTile(
               icon: Icons.notifications_outlined,
               label: 'Notifications',
-              badgeCount: 3,
+              badgeCount: unread > 0 ? unread : null,
               onTap: () {
                 Navigator.pop(context);
+                context.push('/notifications');
               },
             ),
             _DrawerTile(

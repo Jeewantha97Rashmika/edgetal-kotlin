@@ -104,9 +104,28 @@ class _EditCandidateSheetState extends State<_EditCandidateSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            Text('Edit candidate', style: context.text.titleMedium),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: _saving ? null : () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+                Expanded(
+                  child: Text(
+                    'Edit candidate',
+                    textAlign: TextAlign.center,
+                    style: context.text.titleMedium,
+                  ),
+                ),
+                TextButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? 'Saving…' : 'Save'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
             _field(_fullName, 'Full name'),
             _field(_email, 'Email'),
             _field(_phone, 'Phone'),
@@ -116,24 +135,6 @@ class _EditCandidateSheetState extends State<_EditCandidateSheet> {
             _field(_experience, 'Experience', maxLines: 4),
             _field(_education, 'Education', maxLines: 3),
             _field(_certifications, 'Certifications', maxLines: 2),
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _saving ? null : () => Navigator.pop(context),
-                    child: const Text('Cancel'),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _saving ? null : _save,
-                    child: Text(_saving ? 'Saving…' : 'Save'),
-                  ),
-                ),
-              ],
-            ),
           ],
         ),
       ),

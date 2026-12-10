@@ -40,12 +40,18 @@ class MockLlmProvider implements LlmProvider {
     return 'OK';
   }
 
+  /// Without a real model, there is no trustworthy way to invent related terms
+  /// for a query — doing so used to splice a fixed generic phrase onto every
+  /// query ("... with proven hands-on delivery and strong collaboration
+  /// skills"), which made unrelated candidates match on those filler words
+  /// alone. Safer to echo the query back unchanged: [SearchAgent._parse]
+  /// treats an unchanged result as "no reformulation," so the search honestly
+  /// reports no match instead of fabricating one.
   String _reformulation(String prompt) {
     final original = _between(prompt, 'ORIGINAL QUERY:', '\n').trim();
-    final enriched = _enrich(original);
-    return 'ANALYSIS: The original query was broad; tightening it around concrete '
-        'skills and seniority improves candidate fit.\n'
-        'NEW_QUERY: $enriched';
+    return 'ANALYSIS: Offline heuristic active — no on-device model to '
+        'meaningfully expand this query.\n'
+        'NEW_QUERY: $original';
   }
 
   String _candidateAnalysis(String prompt) {
@@ -67,11 +73,6 @@ class MockLlmProvider implements LlmProvider {
         'that maps to the core requirements.\n'
         'CONCLUSION: $verdict — a credible fit worth shortlisting; confirm depth '
         'of $skillLine in a screening call.';
-  }
-
-  String _enrich(String q) {
-    if (q.isEmpty) return 'experienced professional with relevant domain skills';
-    return '$q with proven hands-on delivery and strong collaboration skills';
   }
 
   String _short(String s) => s.length <= 60 ? s : '${s.substring(0, 60)}…';

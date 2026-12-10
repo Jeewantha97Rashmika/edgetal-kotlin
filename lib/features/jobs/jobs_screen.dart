@@ -44,7 +44,9 @@ class JobsScreen extends ConsumerWidget {
   Future<void> _showAddJobDialog(BuildContext context, WidgetRef ref) async {
     final result = await showJobFormDialog(context);
     if (result == null) return;
-    await ref.read(jobsControllerProvider.notifier).addJob(
+    await ref
+        .read(jobsControllerProvider.notifier)
+        .addJob(
           title: result.title,
           company: result.company,
           description: result.description,
@@ -64,109 +66,117 @@ class _JobCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isOpen = job.status == 'Open';
 
-    return GestureDetector(
-      onTap: () => context.push('/job/${job.id}'),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: isOpen ? context.colors.brandSubtle : context.colors.surfaceSubtle,
-          borderRadius: AppRadius.cardXl,
-          border: Border.all(
-            color: context.colors.border,
-            width: 1,
+    return Material(
+      color: Colors.transparent,
+      borderRadius: AppRadius.cardXl,
+      child: InkWell(
+        onTap: () => context.push('/job/${job.id}'),
+        borderRadius: AppRadius.cardXl,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            color: isOpen
+                ? context.colors.brandSubtle
+                : context.colors.surfaceSubtle,
+            borderRadius: AppRadius.cardXl,
+            border: Border.all(color: context.colors.border, width: 1),
+            boxShadow: AppShadow.soft(
+              isOpen ? AppPalette.oceanTeal : AppPalette.midnightNavy,
+            ),
           ),
-          boxShadow: AppShadow.soft(
-            isOpen ? AppPalette.oceanTeal : AppPalette.midnightNavy,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    job.title,
-                    style: context.text.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: context.colors.textPrimary,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      job.title,
+                      style: context.text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: context.colors.textPrimary,
+                      ),
                     ),
                   ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isOpen
+                          ? AppPalette.oceanTeal
+                          : AppPalette.midnightNavy,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      job.status,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${job.company} · ${job.location} (${job.employmentType})',
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.textMuted,
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isOpen ? AppPalette.oceanTeal : AppPalette.midnightNavy,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    job.status,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+              ),
+              if (job.requiredSkills.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final skill in job.requiredSkills.take(4))
+                      AppPill(
+                        label: skill,
+                        color: context.colors.brand,
+                        background: context.colors.brandSubtle,
+                      ),
+                  ],
                 ),
               ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${job.company} · ${job.location} (${job.employmentType})',
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.textMuted,
-              ),
-            ),
-            if (job.requiredSkills.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.md),
               Wrap(
-                spacing: 6,
+                spacing: 12,
                 runSpacing: 6,
                 children: [
-                  for (final skill in job.requiredSkills.take(4))
-                    AppPill(
-                      label: skill,
-                      color: context.colors.brand,
-                      background: context.colors.brandSubtle,
+                  _StageDot(
+                    color: AppPalette.oceanTeal,
+                    label: '${job.shortlisted} shortlisted',
+                  ),
+                  _StageDot(
+                    color: AppPalette.indigo500,
+                    label: '${job.contacted} contacted',
+                  ),
+                  _StageDot(
+                    color: AppPalette.warmGold,
+                    label: '${job.interviewing} interviewing',
+                  ),
+                  _StageDot(
+                    color: AppPalette.vibrantAmber,
+                    label: '${job.offer} offer',
+                  ),
+                  _StageDot(
+                    color: AppPalette.privacyEmerald,
+                    label: '${job.placed} placed',
+                  ),
+                  if (job.rejected > 0)
+                    _StageDot(
+                      color: AppPalette.red500,
+                      label: '${job.rejected} rejected',
                     ),
                 ],
               ),
             ],
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                _StageDot(
-                  color: AppPalette.oceanTeal,
-                  label: '${job.shortlisted} shortlisted',
-                ),
-                _StageDot(
-                  color: AppPalette.indigo500,
-                  label: '${job.contacted} contacted',
-                ),
-                _StageDot(
-                  color: AppPalette.warmGold,
-                  label: '${job.interviewing} interviewing',
-                ),
-                _StageDot(
-                  color: AppPalette.vibrantAmber,
-                  label: '${job.offer} offer',
-                ),
-                _StageDot(
-                  color: AppPalette.privacyEmerald,
-                  label: '${job.placed} placed',
-                ),
-                if (job.rejected > 0)
-                  _StageDot(
-                    color: AppPalette.red500,
-                    label: '${job.rejected} rejected',
-                  ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -186,10 +196,7 @@ class _StageDot extends StatelessWidget {
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
         Text(

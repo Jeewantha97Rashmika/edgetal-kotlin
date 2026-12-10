@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/local_database.dart';
 import '../data/repository/resume_repository.dart';
+import '../domain/backup/backup_service.dart';
 import '../domain/embedding/embedding_provider.dart';
 import '../domain/embedding/native_embedding_provider.dart';
 import '../domain/guide/in_app_guide_service.dart';
@@ -25,6 +26,10 @@ final localDatabaseProvider = Provider<LocalDatabase>((_) => LocalDatabase.insta
 
 final resumeRepositoryProvider = Provider<ResumeRepository>(
   (ref) => ResumeRepository(ref.watch(localDatabaseProvider)),
+);
+
+final backupServiceProvider = Provider<BackupService>(
+  (ref) => BackupService(ref.watch(resumeRepositoryProvider)),
 );
 
 final performanceMonitorProvider = Provider<PerformanceMonitor>(

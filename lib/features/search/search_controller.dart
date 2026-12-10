@@ -5,8 +5,14 @@ import '../../data/models/resume.dart';
 import '../../data/models/search_query.dart';
 import '../../data/repository/resume_repository.dart';
 import '../../domain/embedding/embedding_provider.dart';
+import '../../domain/llm/llm_provider.dart';
 import '../../domain/llm/search_agent.dart';
 import '../../domain/search/vector_search_engine.dart';
+
+/// Below this similarity, an AI-assisted result is considered noise rather
+/// than a real match — e.g. the offline heuristic echoing a query back
+/// unchanged should not surface candidates that only vaguely overlap.
+const agenticMinMatchScore = 0.45;
 
 class SearchResultUi {
   SearchResultUi(this.result, this.resume);
@@ -32,9 +38,17 @@ class SearchAgenticLoading extends SearchUiState {
 }
 
 class SearchSuccess extends SearchUiState {
-  const SearchSuccess(this.results, {this.reformulatedQuery});
+  const SearchSuccess(
+    this.results, {
+    this.reformulatedQuery,
+    this.usedOfflineHeuristic = false,
+  });
   final List<SearchResultUi> results;
   final String? reformulatedQuery;
+
+  /// True when [reformulatedQuery] came from the offline mock rather than a
+  /// real on-device model — surfaced so the UI can be honest about it.
+  final bool usedOfflineHeuristic;
 }
 
 class SearchError extends SearchUiState {
@@ -46,6 +60,7 @@ class SearchModel {
   const SearchModel({
     this.state = const SearchIdle(),
     this.query = '',
+    this.baseQuery = '',
     this.executionMs = 0,
     this.resultCount = 0,
     this.searchCount = 0,
@@ -53,6 +68,11 @@ class SearchModel {
 
   final SearchUiState state;
   final String query;
+
+  /// The literal text the user typed, kept stable across repeated "Refine
+  /// with AI" passes so reformulation always starts from it instead of
+  /// compounding onto a previous reformulation.
+  final String baseQuery;
   final int executionMs;
   final int resultCount;
   final int searchCount;
@@ -60,6 +80,7 @@ class SearchModel {
   SearchModel copyWith({
     SearchUiState? state,
     String? query,
+    String? baseQuery,
     int? executionMs,
     int? resultCount,
     int? searchCount,
@@ -67,6 +88,7 @@ class SearchModel {
       SearchModel(
         state: state ?? this.state,
         query: query ?? this.query,
+        baseQuery: baseQuery ?? this.baseQuery,
         executionMs: executionMs ?? this.executionMs,
         resultCount: resultCount ?? this.resultCount,
         searchCount: searchCount ?? this.searchCount,
@@ -79,6 +101,7 @@ class SearchController extends StateNotifier<SearchModel> {
     this._embedder,
     this._engine,
     this._agent,
+    this._llm,
   ) : super(const SearchModel()) {
     _embedder.initialize();
   }
@@ -87,13 +110,14 @@ class SearchController extends StateNotifier<SearchModel> {
   final EmbeddingProvider _embedder;
   final VectorSearchEngine _engine;
   final SearchAgent _agent;
+  final LlmProvider _llm;
 
   Future<void> search(String query, {int topK = 10}) async {
     if (query.trim().isEmpty) {
       state = state.copyWith(state: const SearchIdle());
       return;
     }
-    state = state.copyWith(state: const SearchLoading());
+    state = state.copyWith(state: const SearchLoading(), baseQuery: query);
     try {
       final results = await _runSearch(query, topK);
       state = state.copyWith(state: SearchSuccess(await _wrap(results)));
@@ -102,10 +126,15 @@ class SearchController extends StateNotifier<SearchModel> {
     }
   }
 
+  /// [query] should always be the user's original text — pass [state.baseQuery]
+  /// on repeat calls (e.g. from [recordFeedback]) rather than a previous
+  /// reformulation, or the agent would keep refining its own output.
   Future<void> agenticSearch(String query, {String? feedback, int topK = 10}) async {
     if (query.trim().isEmpty) return;
     try {
-      state = state.copyWith(state: const SearchAgenticLoading('Performing initial search…'));
+      state = state.copyWith(
+          state: const SearchAgenticLoading('Performing initial search…'),
+          baseQuery: query);
       final initial = await _runSearch(query, topK);
       final topScore = initial.isEmpty ? 0.0 : initial.first.similarityScore;
       final needsReformulation =
@@ -120,13 +149,19 @@ class SearchController extends StateNotifier<SearchModel> {
           state: const SearchAgenticLoading('Reformulating query from results…'));
       final reformulated =
           await _agent.reformulateQuery(query, initial, userFeedback: feedback);
+      final usedOfflineHeuristic = !_llm.isNativeActive;
 
       state = state.copyWith(
           state: SearchAgenticLoading('Searching with: "$reformulated"'));
-      final finalResults = await _runSearch(reformulated, topK);
+      final finalResults = (await _runSearch(reformulated, topK))
+          .where((r) => r.similarityScore >= agenticMinMatchScore)
+          .toList();
       state = state.copyWith(
-        state: SearchSuccess(await _wrap(finalResults),
-            reformulatedQuery: reformulated),
+        state: SearchSuccess(
+          await _wrap(finalResults),
+          reformulatedQuery: reformulated,
+          usedOfflineHeuristic: usedOfflineHeuristic,
+        ),
       );
     } catch (e) {
       state = state.copyWith(state: SearchError(_message(e)));
@@ -140,7 +175,7 @@ class SearchController extends StateNotifier<SearchModel> {
       ..wasUserSatisfied = satisfied;
     await _repo.recordSearchQuery(last);
     if (!satisfied) {
-      await agenticSearch(state.query);
+      await agenticSearch(state.baseQuery);
     }
   }
 
@@ -191,5 +226,6 @@ final searchControllerProvider =
     ref.watch(embeddingProviderProvider),
     ref.watch(vectorSearchEngineProvider),
     ref.watch(searchAgentProvider),
+    ref.watch(llmProviderProvider),
   );
 });

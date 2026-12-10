@@ -162,6 +162,21 @@ class _Results extends ConsumerWidget {
     }
     final success = state as SearchSuccess;
     if (success.results.isEmpty) {
+      // AI assist already ran and still found nothing worth showing — be
+      // honest about it instead of offering to re-run the same assist again.
+      if (success.reformulatedQuery != null) {
+        return EmptyState(
+          key: const ValueKey('no-agentic-results'),
+          icon: Icons.search_off_outlined,
+          title: 'No “${model.baseQuery}” candidates in your pool',
+          message: 'Import more CVs, or try a different description.',
+          action: AppGradientButton(
+            onPressed: () => context.push('/import'),
+            icon: Icons.upload_file_outlined,
+            label: 'Import more CVs',
+          ),
+        );
+      }
       return EmptyState(
         key: const ValueKey('no-results'),
         icon: Icons.search_off_outlined,
@@ -229,6 +244,24 @@ class _ResultMeta extends StatelessWidget {
               'AI refined your query to: “${success.reformulatedQuery}”',
               style: context.text.bodySmall
                   ?.copyWith(color: context.colors.onBrandSubtle),
+            ),
+          ],
+          if (success.usedOfflineHeuristic) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Icon(Icons.offline_bolt_outlined,
+                    size: 14, color: context.colors.textMuted),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'Offline heuristic — install the on-device AI model in '
+                    'Settings for smarter matching.',
+                    style: context.text.labelSmall
+                        ?.copyWith(color: context.colors.textMuted),
+                  ),
+                ),
+              ],
             ),
           ],
         ],

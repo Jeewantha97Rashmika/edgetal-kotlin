@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../models/app_notification.dart';
 import '../models/performance_metric.dart';
 import '../models/resource_sample.dart';
 import '../models/resume.dart';
@@ -27,12 +28,14 @@ class LocalDatabase {
   final List<SearchQuery> searchQueries = [];
   final List<PerformanceMetric> metrics = [];
   final List<ResourceSample> resourceSamples = [];
+  final List<AppNotification> notifications = [];
 
   int _resumeSeq = 1;
   int _embeddingSeq = 1;
   int _querySeq = 1;
   int _metricSeq = 1;
   int _resourceSampleSeq = 1;
+  int _notificationSeq = 1;
 
   bool _initialized = false;
   Directory? _dir;
@@ -42,6 +45,7 @@ class LocalDatabase {
   int nextQueryId() => _querySeq++;
   int nextMetricId() => _metricSeq++;
   int nextResourceSampleId() => _resourceSampleSeq++;
+  int nextNotificationId() => _notificationSeq++;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -68,12 +72,16 @@ class LocalDatabase {
     resourceSamples
       ..clear()
       ..addAll(await _readList('resource_samples', ResourceSample.fromJson));
+    notifications
+      ..clear()
+      ..addAll(await _readList('notifications', AppNotification.fromJson));
 
     _resumeSeq = _maxId(resumes.map((e) => e.id)) + 1;
     _embeddingSeq = _maxId(embeddings.map((e) => e.id)) + 1;
     _querySeq = _maxId(searchQueries.map((e) => e.id)) + 1;
     _metricSeq = _maxId(metrics.map((e) => e.id)) + 1;
     _resourceSampleSeq = _maxId(resourceSamples.map((e) => e.id)) + 1;
+    _notificationSeq = _maxId(notifications.map((e) => e.id)) + 1;
   }
 
   int _maxId(Iterable<int> ids) =>
@@ -107,6 +115,8 @@ class LocalDatabase {
       _write('metrics', metrics.map((e) => e.toJson()).toList());
   Future<void> persistResourceSamples() => _write(
       'resource_samples', resourceSamples.map((e) => e.toJson()).toList());
+  Future<void> persistNotifications() =>
+      _write('notifications', notifications.map((e) => e.toJson()).toList());
 
   Future<void> _write(String name, List<Map<String, dynamic>> data) async {
     if (_dir == null) return;

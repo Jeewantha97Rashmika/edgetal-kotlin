@@ -1,4 +1,5 @@
 import '../local/local_database.dart';
+import '../models/app_notification.dart';
 import '../models/performance_metric.dart';
 import '../models/resource_sample.dart';
 import '../models/resume.dart';
@@ -182,6 +183,42 @@ class ResumeRepository {
   Future<void> clearResourceSamples() async {
     _db.resourceSamples.clear();
     await _db.persistResourceSamples();
+  }
+
+  // ---- Notifications --------------------------------------------------
+
+  Future<int> addNotification(AppNotification notification) async {
+    notification.id = _db.nextNotificationId();
+    _db.notifications.insert(0, notification);
+    await _db.persistNotifications();
+    return notification.id;
+  }
+
+  Future<List<AppNotification>> getNotifications() async =>
+      List<AppNotification>.from(_db.notifications);
+
+  Future<void> markNotificationRead(int id) async {
+    final match = _db.notifications.where((n) => n.id == id);
+    if (match.isEmpty) return;
+    match.first.read = true;
+    await _db.persistNotifications();
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    for (final n in _db.notifications) {
+      n.read = true;
+    }
+    await _db.persistNotifications();
+  }
+
+  Future<void> deleteNotification(int id) async {
+    _db.notifications.removeWhere((n) => n.id == id);
+    await _db.persistNotifications();
+  }
+
+  Future<void> clearNotifications() async {
+    _db.notifications.clear();
+    await _db.persistNotifications();
   }
 
   Future<void> clearAllData() async {
