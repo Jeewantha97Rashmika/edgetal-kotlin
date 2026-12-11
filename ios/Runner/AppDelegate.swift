@@ -15,9 +15,11 @@ import UIKit
   }
 
   private static let embedderChannel = EmbedderChannel()
+  private static let resourceMonitorChannel = ResourceMonitorChannel()
 
   static func registerMlChannels(messenger: FlutterBinaryMessenger) {
     embedderChannel.register(messenger: messenger)
+    resourceMonitorChannel.register(messenger: messenger)
 
     let llm = FlutterMethodChannel(name: "edgetal/llm", binaryMessenger: messenger)
     llm.setMethodCallHandler { call, result in
