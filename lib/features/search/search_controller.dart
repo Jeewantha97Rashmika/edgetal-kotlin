@@ -9,6 +9,7 @@ import '../../data/repository/resume_repository.dart';
 import '../../domain/embedding/embedding_provider.dart';
 import '../../domain/llm/llm_provider.dart';
 import '../../domain/llm/search_agent.dart';
+import '../../domain/search/query_normalizer.dart';
 import '../../domain/search/query_parser.dart';
 import '../../domain/search/related_terms_service.dart';
 import '../../domain/search/spelling_corrector.dart';
@@ -409,7 +410,9 @@ class SearchController extends StateNotifier<SearchModel> {
 
   Future<List<SearchResult>> _runSearch(String query, int topK) async {
     final sw = Stopwatch()..start();
-    final queryEmbedding = await _embedder.embedText(query);
+    final queryEmbedding = await _embedder.embedText(
+      QueryNormalizer.normalize(query),
+    );
     final candidates = await _repo.getAllEmbeddings();
     if (candidates.isEmpty) {
       throw StateError('No candidates indexed yet. Import resumes first.');

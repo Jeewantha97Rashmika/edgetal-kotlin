@@ -78,10 +78,19 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['csv', 'txt'],
+      withData: true,
     );
-    final path = result?.files.single.path;
-    if (path != null) {
-      await ref.read(importControllerProvider.notifier).importFromFile(path);
+    final file = result?.files.single;
+    if (file == null) return;
+    final notifier = ref.read(importControllerProvider.notifier);
+    if (file.path != null) {
+      await notifier.importFromFile(file.path!);
+    } else if (file.bytes != null) {
+      await notifier.importFromBytes(file.bytes!, file.name);
+    } else {
+      notifier.reportPickFailure(
+        'Could not read the selected file. Try picking it again.',
+      );
     }
   }
 

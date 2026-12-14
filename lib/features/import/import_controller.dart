@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -83,6 +84,23 @@ class ImportController extends StateNotifier<ImportUiState> {
       state = ImportError('Could not read file: $e');
     }
   }
+
+  /// Used when the file picker couldn't give us a local path — e.g. iOS
+  /// sometimes returns only in-memory bytes for a picked document — so we
+  /// read the content directly instead of silently failing.
+  Future<void> importFromBytes(List<int> bytes, String fileName) async {
+    state = const ImportLoading('Reading file…');
+    try {
+      final content = utf8.decode(bytes, allowMalformed: true);
+      await _ingest(content, fileName);
+    } catch (e) {
+      state = ImportError('Could not read file: $e');
+    }
+  }
+
+  /// Surfaces a visible error when the file picker returned nothing usable,
+  /// instead of leaving the user wondering why nothing happened.
+  void reportPickFailure(String message) => state = ImportError(message);
 
   Future<void> _ingest(String csv, String sourceFile) async {
     state = const ImportLoading('Parsing resumes…');
