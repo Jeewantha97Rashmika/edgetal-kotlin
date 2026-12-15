@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/theme_x.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -224,6 +225,7 @@ class _HeaderCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isShortlisted = pipelineEntries.any((e) => e.stage == 'Shortlisted');
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
@@ -281,11 +283,23 @@ class _HeaderCard extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => showAddToShortlistSheet(context, ref, resume),
-                  icon: const Icon(Icons.star_outline, size: 18),
-                  label: const Text('Shortlist'),
-                ),
+                child: isShortlisted
+                    ? FilledButton.icon(
+                        onPressed: () =>
+                            showAddToShortlistSheet(context, ref, resume),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppPalette.warmGold,
+                          foregroundColor: AppPalette.midnightNavy,
+                        ),
+                        icon: const Icon(Icons.star, size: 18),
+                        label: const Text('Shortlisted'),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: () =>
+                            showAddToShortlistSheet(context, ref, resume),
+                        icon: const Icon(Icons.star_outline, size: 18),
+                        label: const Text('Shortlist'),
+                      ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
